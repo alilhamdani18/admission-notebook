@@ -6,7 +6,6 @@ const mapFromDb = (row) => ({
   category: row.category ?? 'Umum',
   name: row.name,
   description: row.description ?? '-',
-  bpjsNote: row.bpjs_note ?? '',
 });
 
 const mapToDb = (item) => ({
@@ -15,7 +14,6 @@ const mapToDb = (item) => ({
   category: (item.category || 'Umum').trim(),
   name: item.name.trim(),
   description: item.description?.trim() || '-',
-  bpjs_note: item.bpjsNote?.trim() ?? '',
 });
 
 // 1. Ambil semua kode ICD-10 dari Supabase
@@ -64,9 +62,6 @@ export const updateIcdCode = async (id, updatedFields) => {
   if (updatedFields.description !== undefined) {
     dbFields.description = updatedFields.description.trim() || '-';
   }
-  if (updatedFields.bpjsNote !== undefined) {
-    dbFields.bpjs_note = updatedFields.bpjsNote.trim();
-  }
 
   const { data, error } = await supabase
     .from('icd10_codes')
@@ -85,7 +80,6 @@ export const seedIcdCodes = async (initialCodes) => {
     mapToDb({
       ...item,
       category: item.category ?? 'Umum',
-      bpjsNote: item.bpjsNote ?? '',
     })
   );
 

@@ -7,7 +7,6 @@ import {
   Plus,
   FileSpreadsheet,
   Pencil,
-  ShieldCheck,
 } from 'lucide-react';
 import { INITIAL_ICD_CODES } from '../data/icd10Data';
 import {
@@ -22,7 +21,6 @@ const EMPTY_FORM = {
   category: 'Umum',
   name: '',
   description: '',
-  bpjsNote: '',
 };
 
 export default function DiagnoseCode() {
@@ -32,7 +30,6 @@ export default function DiagnoseCode() {
   const [errorMsg, setErrorMsg] = useState('');
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [bpjsOnly, setBpjsOnly] = useState(false);
   const [copiedCode, setCopiedCode] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
@@ -78,13 +75,13 @@ export default function DiagnoseCode() {
       codeInputRef.current?.focus();
     }, 50);
 
-  const handleKeyDown = (e) => {
-    if (e.key === 'Escape') {
-      setIsModalOpen(false);
-      setEditingItem(null);
-      setFormData(EMPTY_FORM);
-    }
-  };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setIsModalOpen(false);
+        setEditingItem(null);
+        setFormData(EMPTY_FORM);
+      }
+    };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => {
@@ -93,24 +90,20 @@ export default function DiagnoseCode() {
     };
   }, [isModalOpen]);
 
-  // Filter berdasarkan kata kunci pencarian & filter BPJS
+  // Filter berdasarkan kata kunci pencarian
   const filteredCodes = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
 
     return icdList.filter((item) => {
-      const hasBpjsNote = Boolean(item.bpjsNote && item.bpjsNote.trim());
-      if (bpjsOnly && !hasBpjsNote) return false;
-
       if (!q) return true;
 
       return (
         item.code.toLowerCase().includes(q) ||
         item.name.toLowerCase().includes(q) ||
-        (item.description || '').toLowerCase().includes(q) ||
-        (item.bpjsNote || '').toLowerCase().includes(q)
+        (item.description || '').toLowerCase().includes(q)
       );
     });
-  }, [icdList, searchQuery, bpjsOnly]);
+  }, [icdList, searchQuery]);
 
   const handleCopyCode = async (code) => {
     try {
@@ -135,7 +128,6 @@ export default function DiagnoseCode() {
       category: item.category || 'Umum',
       name: item.name,
       description: item.description === '-' ? '' : item.description || '',
-      bpjsNote: item.bpjsNote || '',
     });
     setIsModalOpen(true);
   };
@@ -156,7 +148,6 @@ export default function DiagnoseCode() {
       category: (formData.category || 'Umum').trim(),
       name: formData.name.trim(),
       description: formData.description.trim() || '-',
-      bpjsNote: formData.bpjsNote.trim(),
     };
 
     try {
@@ -202,19 +193,6 @@ export default function DiagnoseCode() {
     </div>
   );
 
-  const renderBpjsBadge = (bpjsNote) => {
-    if (!bpjsNote || !bpjsNote.trim()) {
-      return <span className="text-xs text-zinc-400">-</span>;
-    }
-
-    return (
-      <div className="inline-flex items-start gap-1.5 rounded-lg border border-emerald-200/90 bg-emerald-50/80 px-2.5 py-1.5 text-xs leading-relaxed text-emerald-900">
-        <ShieldCheck size={14} className="mt-0.5 shrink-0 text-emerald-700" />
-        <span>{bpjsNote}</span>
-      </div>
-    );
-  };
-
   const renderEmptyState = () => (
     <div className="mx-auto flex max-w-sm flex-col items-center px-4 py-12 text-center">
       <FileSpreadsheet size={28} className="text-zinc-300" />
@@ -222,18 +200,15 @@ export default function DiagnoseCode() {
         Kode diagnosa tidak ditemukan
       </p>
       <p className="mt-1 text-xs text-zinc-500">
-        Coba ubah kata kunci pencarian, matikan filter BPJS, atau tambahkan kode baru.
+        Coba ubah kata kunci pencarian atau tambahkan kode baru.
       </p>
-      {(searchQuery || bpjsOnly) && (
+      {searchQuery && (
         <button
           type="button"
-          onClick={() => {
-            setSearchQuery('');
-            setBpjsOnly(false);
-          }}
+          onClick={() => setSearchQuery('')}
           className="mt-3 rounded-lg border border-orange-200 bg-orange-50/70 px-3 py-1.5 text-xs font-medium text-orange-900 transition hover:bg-orange-100"
         >
-          Reset filter
+          Reset pencarian
         </button>
       )}
     </div>
@@ -242,7 +217,7 @@ export default function DiagnoseCode() {
   if (loading) {
     return (
       <div className="mx-auto max-w-6xl px-4 py-12 text-center text-sm text-zinc-500">
-        Memuat data kode ICD-10 & BPJS dari Supabase...
+        Memuat data kode ICD-10 dari Supabase...
       </div>
     );
   }
@@ -263,10 +238,10 @@ export default function DiagnoseCode() {
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center sm:gap-4">
         <div className="min-w-0">
           <h1 className="text-lg font-semibold tracking-tight text-zinc-900 sm:text-xl">
-            Kode Diagnosa ICD-10 & BPJS
+            Kode Diagnosa ICD-10
           </h1>
           <p className="mt-1 text-xs text-zinc-500 sm:text-sm">
-            Referensi kode diagnosis rawat inap, IGD, dan catatan penjaminan BPJS dari database.
+            Referensi kode diagnosis rawat inap, IGD, dan catatan admisi dari database.
           </p>
         </div>
 
@@ -280,7 +255,7 @@ export default function DiagnoseCode() {
         </button>
       </div>
 
-      {/* Bar Pencarian & Filter BPJS */}
+      {/* Bar Pencarian */}
       <div className="rounded-xl border border-orange-200/70 bg-white p-3 shadow-2xs sm:p-4">
         <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
           <div className="relative flex-1">
@@ -292,7 +267,7 @@ export default function DiagnoseCode() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari kode ICD-10, diagnosa, deskripsi, atau catatan BPJS..."
+              placeholder="Cari kode ICD-10, nama diagnosa, atau deskripsi..."
               aria-label="Cari kode ICD-10"
               className="w-full rounded-lg border border-zinc-200 bg-[#FAFAFA] py-2 pr-9 pl-10 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-orange-400 focus:bg-white focus:ring-2 focus:ring-orange-100 focus:outline-none"
             />
@@ -308,26 +283,11 @@ export default function DiagnoseCode() {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
-            <button
-              type="button"
-              onClick={() => setBpjsOnly((prev) => !prev)}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
-                bpjsOnly
-                  ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-                  : 'border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50'
-              }`}
-            >
-              <ShieldCheck size={14} className="text-emerald-700" />
-              <span>Catatan BPJS</span>
-            </button>
-
-            <span className="text-xs text-zinc-500">
-              Menampilkan{' '}
-              <span className="font-semibold text-zinc-800">{filteredCodes.length}</span>{' '}
-              dari {icdList.length} kode
-            </span>
-          </div>
+          <span className="text-xs text-zinc-500 sm:shrink-0">
+            Menampilkan{' '}
+            <span className="font-semibold text-zinc-800">{filteredCodes.length}</span>{' '}
+            dari {icdList.length} kode
+          </span>
         </div>
       </div>
 
@@ -368,10 +328,6 @@ export default function DiagnoseCode() {
                   {item.description}
                 </p>
               )}
-
-              {item.bpjsNote && item.bpjsNote.trim() && (
-                <div className="mt-2.5">{renderBpjsBadge(item.bpjsNote)}</div>
-              )}
             </div>
           ))
         ) : (
@@ -381,7 +337,7 @@ export default function DiagnoseCode() {
         )}
       </div>
 
-      {/* Tabel Data ICD-10 & BPJS (Desktop / Tablet >= md) */}
+      {/* Tabel Data ICD-10 (Desktop / Tablet >= md) */}
       <div className="hidden overflow-hidden rounded-xl border border-zinc-200/80 bg-white shadow-2xs md:block">
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-sm">
@@ -389,9 +345,8 @@ export default function DiagnoseCode() {
               <tr className="border-b border-zinc-200/80 bg-orange-50/60 text-xs font-semibold tracking-wider text-orange-900 uppercase">
                 <th className="w-14 px-4 py-3.5 text-center">No</th>
                 <th className="w-36 px-4 py-3.5">Kode ICD-10</th>
-                <th className="min-w-52 px-4 py-3.5">Nama Diagnosa</th>
-                <th className="min-w-56 px-4 py-3.5">Deskripsi Diagnosa</th>
-                <th className="min-w-56 px-4 py-3.5">Ketentuan / Catatan BPJS</th>
+                <th className="min-w-56 px-4 py-3.5">Nama Diagnosa</th>
+                <th className="min-w-64 px-4 py-3.5">Deskripsi Diagnosa</th>
                 <th className="w-20 px-4 py-3.5 text-center">Aksi</th>
               </tr>
             </thead>
@@ -412,7 +367,6 @@ export default function DiagnoseCode() {
                     <td className="px-4 py-3.5 leading-relaxed text-zinc-600">
                       {item.description}
                     </td>
-                    <td className="px-4 py-3.5">{renderBpjsBadge(item.bpjsNote)}</td>
                     <td className="px-4 py-3.5 text-center">
                       <button
                         type="button"
@@ -428,7 +382,7 @@ export default function DiagnoseCode() {
                 ))
               ) : (
                 <tr>
-                  <td colSpan={6}>{renderEmptyState()}</td>
+                  <td colSpan={5}>{renderEmptyState()}</td>
                 </tr>
               )}
             </tbody>
@@ -436,7 +390,7 @@ export default function DiagnoseCode() {
         </div>
       </div>
 
-      {/* Modal Tambah / Edit Kode ICD-10 & Catatan BPJS */}
+      {/* Modal Tambah / Edit Kode ICD-10 */}
       {isModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/40 p-3 backdrop-blur-xs sm:p-4"
@@ -454,7 +408,7 @@ export default function DiagnoseCode() {
                 id="icd-modal-title"
                 className="text-base font-semibold text-zinc-900"
               >
-                {editingItem ? 'Edit Kode ICD-10 & BPJS' : 'Tambah Kode ICD-10 Baru'}
+                {editingItem ? 'Edit Kode ICD-10' : 'Tambah Kode ICD-10 Baru'}
               </h2>
               <button
                 type="button"
@@ -509,28 +463,13 @@ export default function DiagnoseCode() {
                     Deskripsi Diagnosa / Catatan Admisi
                   </label>
                   <textarea
-                    rows={2}
+                    rows={3}
                     placeholder="Catatan tambahan, istilah lokal dokter, atau syarat berkas..."
                     value={formData.description}
                     onChange={(e) =>
                       setFormData({ ...formData, description: e.target.value })
                     }
                     className="w-full rounded-lg border border-zinc-200 px-3 py-2 text-sm focus:border-orange-400 focus:ring-2 focus:ring-orange-100 focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-emerald-900">
-                    Catatan / Ketentuan BPJS
-                  </label>
-                  <textarea
-                    rows={2}
-                    placeholder="Contoh: Wajib rujukan/SEP sesuai ketentuan, cek indikasi rawat inap..."
-                    value={formData.bpjsNote}
-                    onChange={(e) =>
-                      setFormData({ ...formData, bpjsNote: e.target.value })
-                    }
-                    className="w-full rounded-lg border border-emerald-200 bg-emerald-50/30 px-3 py-2 text-sm focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-100 focus:outline-none"
                   />
                 </div>
               </div>
