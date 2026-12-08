@@ -25,6 +25,14 @@ import {
 
 const UPGRADE_TIERS = ['I-VIP', 'II-I', 'II-VIP'];
 
+const PACKAGE_KEYS = [
+  { key: 'persalinanNormal', label: 'Persalinan Normal', defaultStay: '2 hari' },
+  { key: 'bedahSesar', label: 'Bedah Cesar', defaultStay: '3 hari' },
+  { key: 'kistaKet', label: 'Kista / KET', defaultStay: '3 hari' },
+  { key: 'tumorRahim', label: 'Tumor Rahim', defaultStay: '3 hari' },
+  { key: 'kuretase', label: 'Kuretase', defaultStay: 'ODC' },
+];
+
 const EMPTY_CASE_FORM = {
   id: null,
   caseName: '',
@@ -33,19 +41,34 @@ const EMPTY_CASE_FORM = {
   'II-VIP': '',
 };
 
-function formatRupiah(value) {
-  return new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-  }).format(Number(value || 0));
+function formatPriceText(rawValue) {
+  const text = String(rawValue ?? '').trim();
+  if (!text) return '-';
+
+  return text.replace(/\d{4,}/g, (digits) =>
+    new Intl.NumberFormat('id-ID', {
+      maximumFractionDigits: 0,
+    }).format(Number(digits))
+  );
 }
 
-function formatNumberOnly(value) {
-  return new Intl.NumberFormat('id-ID', {
-    maximumFractionDigits: 0,
-  }).format(Number(value || 0));
-}
+const buildRoomForm = (room) => {
+  const pkgForm = {};
+  for (const { key, label, defaultStay } of PACKAGE_KEYS) {
+    const existing = room.packages?.[key] ?? {};
+    pkgForm[key] = {
+      label: existing.label ?? label,
+      stay: existing.stay ?? defaultStay,
+      amount: existing.amount != null ? String(existing.amount) : '',
+    };
+  }
+
+  return {
+    nightlyRate: room.nightlyRate != null ? String(room.nightlyRate) : '',
+    facilityNote: room.facilityNote ?? '',
+    packages: pkgForm,
+  };
+};
 
 export default function PriceListRoom() {
   const [rooms, setRooms] = useState([]);
@@ -62,9 +85,9 @@ export default function PriceListRoom() {
   const [isCaseModalOpen, setIsCaseModalOpen] = useState(false);
   const [caseForm, setCaseForm] = useState(EMPTY_CASE_FORM);
 
-  // Modal Edit Harga Kamar per Malam
+  // Modal Edit Perkiraan Biaya Perawatan & Harga Kamar per Ruang
   const [editingRoom, setEditingRoom] = useState(null);
-  const [roomNightlyInput, setRoomNightlyInput] = useState('');
+  const [roomForm, setRoomForm] = useState(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -109,8 +132,12 @@ export default function PriceListRoom() {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return cases;
 
-    return cases.filter((item) =>
-      (item.caseName || '').toLowerCase().includes(q)
+    return cases.filter(
+      (item) =>
+        (item.caseName || '').toLowerCase().includes(q) ||
+        UPGRADE_TIERS.some((tier) =>
+          String(item.rates?.[tier] ?? '').toLowerCase().includes(q)
+        )
     );
   }, [cases, searchQuery]);
 
@@ -121,9 +148,22 @@ export default function PriceListRoom() {
     return rooms.filter(
       (r) =>
         (r.name || '').toLowerCase().includes(q) ||
-        (r.code || '').toLowerCase().includes(q)
+        (r.code || '').toLowerCase().includes(q) ||
+        String(r.nightlyRate || '').toLowerCase().includes(q) ||
+        PACKAGE_KEYS.some((pkg) =>
+          String(r.packages?.[pkg.key]?.amount ?? '')
+            .toLowerCase()
+            .includes(q)
+        )
     );
   }, [rooms, searchQuery]);
+
+  const staySummaryRow = useMemo(() => {
+    const sourceRoom = rooms[0];
+    return PACKAGE_KEYS.map(
+      (pkg) => sourceRoom?.packages?.[pkg.key]?.stay || pkg.defaultStay
+    );
+  }, [rooms]);
 
   const handleOpenAddCase = () => {
     setCaseForm(EMPTY_CASE_FORM);
@@ -134,9 +174,9 @@ export default function PriceListRoom() {
     setCaseForm({
       id: item.id,
       caseName: item.caseName,
-      'I-VIP': item.rates?.['I-VIP'] ?? '',
-      'II-I': item.rates?.['II-I'] ?? '',
-      'II-VIP': item.rates?.['II-VIP'] ?? '',
+      'I-VIP': item.rates?.['I-VIP'] != null ? String(item.rates['I-VIP']) : '',
+      'II-I': item.rates?.['II-I'] != null ? String(item.rates['II-I']) : '',
+      'II-VIP': item.rates?.['II-VIP'] != null ? String(item.rates['II-VIP']) : '',
     });
     setIsCaseModalOpen(true);
   };
@@ -151,9 +191,9 @@ export default function PriceListRoom() {
         id: caseForm.id ?? `case-${Date.now()}`,
         caseName: caseForm.caseName.trim().toUpperCase(),
         rates: {
-          'I-VIP': Number(caseForm['I-VIP'] || 0),
-          'II-I': Number(caseForm['II-I'] || 0),
-          'II-VIP': Number(caseForm['II-VIP'] || 0),
+          'I-VIP': formatPriceText(caseForm['I-VIP']) === '-' ? '' : formatPriceText(caseForm['I-VIP']),
+          'II-I': formatPriceText(caseForm['II-I']) === '-' ? '' : formatPriceText(caseForm['II-I']),
+          'II-VIP': formatPriceText(caseForm['II-VIP']) === '-' ? '' : formatPriceText(caseForm['II-VIP']),
         },
       });
 
@@ -190,28 +230,57 @@ export default function PriceListRoom() {
 
   const handleOpenEditRoom = (room) => {
     setEditingRoom(room);
-    setRoomNightlyInput(String(room.nightlyRate ?? 0));
+    setRoomForm(buildRoomForm(room));
   };
 
-  const handleSaveRoomRate = async (e) => {
+  const handleCloseRoomModal = () => {
+    setEditingRoom(null);
+    setRoomForm(null);
+  };
+
+  const handlePackageFieldChange = (pkgKey, field, value) => {
+    setRoomForm((prev) => ({
+      ...prev,
+      packages: {
+        ...prev.packages,
+        [pkgKey]: {
+          ...prev.packages[pkgKey],
+          [field]: value,
+        },
+      },
+    }));
+  };
+
+  const handleSaveRoomDetails = async (e) => {
     e.preventDefault();
-    if (!editingRoom || saving) return;
+    if (!editingRoom || !roomForm || saving) return;
+
+    const updatedPackages = {};
+    for (const { key, label, defaultStay } of PACKAGE_KEYS) {
+      const current = roomForm.packages[key] ?? {};
+      const formattedAmount = formatPriceText(current.amount);
+      updatedPackages[key] = {
+        label: current.label?.trim() || label,
+        stay: current.stay?.trim() || defaultStay,
+        amount: formattedAmount === '-' ? '0' : formattedAmount,
+      };
+    }
+
+    const formattedNightly = formatPriceText(roomForm.nightlyRate);
 
     try {
       setSaving(true);
       const updated = await upsertRoomPricelist({
         ...editingRoom,
-        nightlyRate: Number(roomNightlyInput || 0),
+        nightlyRate: formattedNightly === '-' ? '' : formattedNightly,
+        facilityNote: String(roomForm.facilityNote ?? '').trim(),
+        packages: updatedPackages,
       });
 
-      setRooms((prev) =>
-        prev
-          .map((r) => (r.id === updated.id ? updated : r))
-          .sort((a, b) => Number(b.nightlyRate) - Number(a.nightlyRate))
-      );
-      setEditingRoom(null);
+      setRooms((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+      handleCloseRoomModal();
     } catch (err) {
-      alert(`Gagal memperbarui harga kamar: ${err.message}`);
+      alert(`Gagal memperbarui data ruang & biaya: ${err.message}`);
     } finally {
       setSaving(false);
     }
@@ -302,8 +371,8 @@ export default function PriceListRoom() {
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={
               activeTab === 'upgrades'
-                ? 'Cari kasus/diagnosa (misal: DHF, SC, PNEUMONIA, GEA, TYPOID, KDK)...'
-                : 'Cari ruang/kelas (VVIP, VIP A, VIP B, Kelas I, Kelas II, Kelas III)...'
+                ? 'Cari kasus/diagnosa atau tarif (misal: DHF, SC, 2.286.675)...'
+                : 'Cari ruang/kelas atau harga/biaya (VVIP, VIP A, Rp 400.000)...'
             }
             className="w-full rounded-lg border border-zinc-200 bg-[#FAFAFA] py-2 pr-9 pl-10 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-orange-400 focus:bg-white focus:ring-2 focus:ring-orange-100 focus:outline-none"
           />
@@ -319,7 +388,7 @@ export default function PriceListRoom() {
         </div>
       </div>
 
-      {/* TAB 1: KENAIKAN KELAS PER KASUS (FORMAT LEMBAR KEDUA) */}
+      {/* TAB 1: KENAIKAN KELAS PER KASUS */}
       {activeTab === 'upgrades' ? (
         filteredCases.length > 0 ? (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -367,8 +436,8 @@ export default function PriceListRoom() {
                         <td className="border-r border-zinc-200 px-3 py-2 font-semibold text-zinc-800">
                           {tier}
                         </td>
-                        <td className="px-3 py-2 text-right font-semibold text-zinc-900 tabular-nums">
-                          {formatNumberOnly(item.rates?.[tier] ?? 0)}
+                        <td className="px-3 py-2 text-right font-semibold text-zinc-900">
+                          {formatPriceText(item.rates?.[tier])}
                         </td>
                       </tr>
                     ))}
@@ -383,7 +452,7 @@ export default function PriceListRoom() {
           </div>
         )
       ) : (
-        /* TAB 2: PERKIRAAN BIAYA PERAWATAN & HARGA KAMAR (FORMAT LEMBAR PERTAMA) */
+        /* TAB 2: PERKIRAAN BIAYA PERAWATAN & HARGA KAMAR */
         <div className="space-y-6">
           <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-2xs">
             <div className="border-b border-zinc-200 bg-orange-50/60 px-4 py-3">
@@ -411,7 +480,10 @@ export default function PriceListRoom() {
                     <th className="border-r border-zinc-200 px-3 py-2.5">
                       TUMOR RAHIM
                     </th>
-                    <th className="px-3 py-2.5">KURETASE</th>
+                    <th className="border-r border-zinc-200 px-3 py-2.5">
+                      KURETASE
+                    </th>
+                    <th className="w-16 px-3 py-2.5 text-center">EDIT</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-200">
@@ -420,20 +492,30 @@ export default function PriceListRoom() {
                       <td className="border-r border-zinc-200 px-3 py-2.5 text-left font-semibold text-zinc-900">
                         {room.name}
                       </td>
-                      <td className="border-r border-zinc-200 px-3 py-2.5 tabular-nums">
-                        {formatRupiah(room.packages?.persalinanNormal?.amount)}
+                      <td className="border-r border-zinc-200 px-3 py-2.5">
+                        {formatPriceText(room.packages?.persalinanNormal?.amount)}
                       </td>
-                      <td className="border-r border-zinc-200 px-3 py-2.5 tabular-nums">
-                        {formatRupiah(room.packages?.bedahSesar?.amount)}
+                      <td className="border-r border-zinc-200 px-3 py-2.5">
+                        {formatPriceText(room.packages?.bedahSesar?.amount)}
                       </td>
-                      <td className="border-r border-zinc-200 px-3 py-2.5 tabular-nums">
-                        {formatRupiah(room.packages?.kistaKet?.amount)}
+                      <td className="border-r border-zinc-200 px-3 py-2.5">
+                        {formatPriceText(room.packages?.kistaKet?.amount)}
                       </td>
-                      <td className="border-r border-zinc-200 px-3 py-2.5 tabular-nums">
-                        {formatRupiah(room.packages?.tumorRahim?.amount)}
+                      <td className="border-r border-zinc-200 px-3 py-2.5">
+                        {formatPriceText(room.packages?.tumorRahim?.amount)}
                       </td>
-                      <td className="px-3 py-2.5 tabular-nums">
-                        {formatRupiah(room.packages?.kuretase?.amount)}
+                      <td className="border-r border-zinc-200 px-3 py-2.5">
+                        {formatPriceText(room.packages?.kuretase?.amount)}
+                      </td>
+                      <td className="px-3 py-2.5 text-center">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditRoom(room)}
+                          title={`Edit paket & harga kamar ${room.name}`}
+                          className="rounded p-1 text-zinc-500 hover:bg-orange-100 hover:text-orange-900"
+                        >
+                          <Pencil size={13} />
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -441,11 +523,22 @@ export default function PriceListRoom() {
                     <td className="border-r border-zinc-200 px-3 py-2.5 text-left font-semibold">
                       PERAWATAN
                     </td>
-                    <td className="border-r border-zinc-200 px-3 py-2.5">2 hari</td>
-                    <td className="border-r border-zinc-200 px-3 py-2.5">3 hari</td>
-                    <td className="border-r border-zinc-200 px-3 py-2.5">3 hari</td>
-                    <td className="border-r border-zinc-200 px-3 py-2.5">3 hari</td>
-                    <td className="px-3 py-2.5">ODC</td>
+                    <td className="border-r border-zinc-200 px-3 py-2.5">
+                      {staySummaryRow[0]}
+                    </td>
+                    <td className="border-r border-zinc-200 px-3 py-2.5">
+                      {staySummaryRow[1]}
+                    </td>
+                    <td className="border-r border-zinc-200 px-3 py-2.5">
+                      {staySummaryRow[2]}
+                    </td>
+                    <td className="border-r border-zinc-200 px-3 py-2.5">
+                      {staySummaryRow[3]}
+                    </td>
+                    <td className="border-r border-zinc-200 px-3 py-2.5">
+                      {staySummaryRow[4]}
+                    </td>
+                    <td className="px-3 py-2.5" />
                   </tr>
                 </tbody>
               </table>
@@ -471,8 +564,8 @@ export default function PriceListRoom() {
                       <td className="px-4 py-2.5 font-medium text-zinc-900">
                         {room.name}
                       </td>
-                      <td className="px-4 py-2.5 text-right font-semibold text-zinc-900 tabular-nums">
-                        {formatRupiah(room.nightlyRate)}
+                      <td className="px-4 py-2.5 text-right font-semibold text-zinc-900">
+                        {formatPriceText(room.nightlyRate)}
                       </td>
                       <td className="w-14 px-3 py-2.5 text-center">
                         <button
@@ -556,15 +649,22 @@ export default function PriceListRoom() {
               {UPGRADE_TIERS.map((tier) => (
                 <div key={tier}>
                   <label className="mb-1 block text-xs font-medium text-zinc-700">
-                    Tarif Kenaikan Kelas {tier} (Rp)
+                    Tarif Kenaikan Kelas {tier} (Bebas Teks + Angka)
                   </label>
                   <input
-                    type="number"
-                    min={0}
+                    type="text"
+                    placeholder="Contoh: Rp 2286675 atau 2.286.675"
                     value={caseForm[tier]}
                     onChange={(e) =>
                       setCaseForm({ ...caseForm, [tier]: e.target.value })
                     }
+                    onBlur={(e) => {
+                      const formatted = formatPriceText(e.target.value);
+                      setCaseForm((prev) => ({
+                        ...prev,
+                        [tier]: formatted === '-' ? '' : formatted,
+                      }));
+                    }}
                     className="w-full rounded-lg border border-zinc-200 px-3 py-2 text-sm focus:border-orange-400 focus:outline-none"
                   />
                 </div>
@@ -592,48 +692,124 @@ export default function PriceListRoom() {
         </div>
       )}
 
-      {/* MODAL EDIT HARGA KAMAR PER MALAM */}
-      {editingRoom && (
+      {/* MODAL EDIT PERKIRAAN BIAYA PERAWATAN & HARGA KAMAR */}
+      {editingRoom && roomForm && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/40 p-4 backdrop-blur-xs"
-          onClick={() => setEditingRoom(null)}
+          onClick={handleCloseRoomModal}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-xl border border-zinc-200 bg-white p-5 shadow-lg"
+            className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-lg"
           >
-            <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
+            <div className="flex shrink-0 items-center justify-between border-b border-zinc-100 px-5 py-3.5">
               <h2 className="text-base font-semibold text-zinc-900">
-                Ubah Harga Kamar — {editingRoom.name}
+                Edit Paket & Kamar — {editingRoom.name}
               </h2>
               <button
                 type="button"
-                onClick={() => setEditingRoom(null)}
+                onClick={handleCloseRoomModal}
                 className="rounded-md p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
               >
                 <X size={18} />
               </button>
             </div>
 
-            <form onSubmit={handleSaveRoomRate} className="mt-4 space-y-3.5">
+            <form
+              onSubmit={handleSaveRoomDetails}
+              className="flex-1 space-y-4 overflow-y-auto px-5 py-4"
+            >
               <div>
                 <label className="mb-1 block text-xs font-medium text-zinc-700">
-                  Harga Kamar per Malam (Rp) *
+                  Harga Kamar per Malam (Bebas Teks + Angka) *
                 </label>
                 <input
-                  type="number"
-                  min={0}
+                  type="text"
                   required
-                  value={roomNightlyInput}
-                  onChange={(e) => setRoomNightlyInput(e.target.value)}
+                  placeholder="Contoh: Rp 1200000 / malam"
+                  value={roomForm.nightlyRate}
+                  onChange={(e) =>
+                    setRoomForm({ ...roomForm, nightlyRate: e.target.value })
+                  }
+                  onBlur={(e) => {
+                    const formatted = formatPriceText(e.target.value);
+                    setRoomForm((prev) => ({
+                      ...prev,
+                      nightlyRate: formatted === '-' ? '' : formatted,
+                    }));
+                  }}
                   className="w-full rounded-lg border border-zinc-200 px-3 py-2 text-sm focus:border-orange-400 focus:outline-none"
                 />
+              </div>
+
+              <div className="space-y-2.5 border-t border-zinc-100 pt-3">
+                <p className="text-xs font-semibold text-zinc-800">
+                  Perkiraan Biaya Paket Tindakan & Lama Rawat
+                </p>
+
+                {PACKAGE_KEYS.map((pkg) => {
+                  const currentPkg = roomForm.packages[pkg.key] ?? {};
+                  return (
+                    <div
+                      key={pkg.key}
+                      className="grid grid-cols-1 gap-2 rounded-lg border border-zinc-100 bg-zinc-50/70 p-2.5 sm:grid-cols-12"
+                    >
+                      <div className="flex items-center text-xs font-medium text-zinc-800 sm:col-span-4">
+                        {pkg.label}
+                      </div>
+                      <div className="sm:col-span-5">
+                        <label className="mb-0.5 block text-[11px] text-zinc-500">
+                          Biaya (Bebas Teks + Angka)
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Contoh: Rp 12000000"
+                          value={currentPkg.amount ?? ''}
+                          onChange={(e) =>
+                            handlePackageFieldChange(
+                              pkg.key,
+                              'amount',
+                              e.target.value
+                            )
+                          }
+                          onBlur={(e) => {
+                            const formatted = formatPriceText(e.target.value);
+                            handlePackageFieldChange(
+                              pkg.key,
+                              'amount',
+                              formatted === '-' ? '' : formatted
+                            );
+                          }}
+                          className="w-full rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-xs focus:border-orange-400 focus:outline-none"
+                        />
+                      </div>
+                      <div className="sm:col-span-3">
+                        <label className="mb-0.5 block text-[11px] text-zinc-500">
+                          Perawatan
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="2 hari / ODC"
+                          value={currentPkg.stay ?? ''}
+                          onChange={(e) =>
+                            handlePackageFieldChange(
+                              pkg.key,
+                              'stay',
+                              e.target.value
+                            )
+                          }
+                          className="w-full rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-xs focus:border-orange-400 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
 
               <div className="flex justify-end gap-2 border-t border-zinc-100 pt-3">
                 <button
                   type="button"
-                  onClick={() => setEditingRoom(null)}
+                  onClick={handleCloseRoomModal}
                   disabled={saving}
                   className="rounded-lg border border-zinc-200 px-4 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-50"
                 >
@@ -644,7 +820,7 @@ export default function PriceListRoom() {
                   disabled={saving}
                   className="rounded-lg bg-orange-900 px-4 py-2 text-xs font-medium text-white hover:bg-orange-800 disabled:opacity-60"
                 >
-                  {saving ? 'Menyimpan...' : 'Simpan Harga'}
+                  {saving ? 'Menyimpan...' : 'Simpan Perubahan'}
                 </button>
               </div>
             </form>
