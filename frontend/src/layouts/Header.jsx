@@ -10,20 +10,10 @@ import {
   StickyNote,
   AlertCircle,
   ArrowUpRight,
+  Loader2,
 } from 'lucide-react';
 import { menuItems } from '../data/mockData';
-import {
-  INITIAL_ICD_CODES,
-  ICD10_STORAGE_KEY,
-} from '../data/icd10Data';
-import {
-  INITIAL_DOCTOR_SCHEDULES,
-  DOCTOR_SCHEDULE_STORAGE_KEY,
-} from '../data/doctorScheduleData';
-import {
-  INITIAL_PERSONAL_NOTES,
-  PERSONAL_NOTES_STORAGE_KEY,
-} from '../data/personalNotesData';
+import { supabase } from '../../../backend/config/supabaseClient';
 
 const ROUTES = {
   dashboard: '/',
@@ -33,148 +23,171 @@ const ROUTES = {
   settings: '/settings',
 };
 
-function readStorageArray(key, fallback) {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : fallback;
-  } catch {
-    return fallback;
-  }
-}
+const TABLES = {
+  icd: 'icd10_codes',
+  doctors: 'doctor_schedules',
+  notes: 'personal_notes',
+};
+
+const normalizeDoctor = (doc) => ({
+  id: doc.id,
+  name: String(doc.name || ''),
+  specialty: String(doc.specialty || ''),
+  clinic: String(doc.clinic || ''),
+  slotsText: Object.values(doc.schedule_by_day || doc.scheduleByDay || {})
+    .flat()
+    .join(' ')
+    .toLowerCase(),
+});
+
+const normalizeNote = (note) => ({
+  id: note.id,
+  title: String(note.title || ''),
+  content: String(note.content || ''),
+  category: String(note.category || ''),
+  insuranceProvider: String(note.insurance_provider ?? note.insuranceProvider ?? ''),
+  isPendingHandover:
+    (note.is_important_handover ?? note.isImportantHandover) &&
+    !(note.is_handover_done ?? note.isHandoverDone),
+});
 
 export default function Header({ onOpenMobileMenu }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const searchContainerRef = useRef(null);
+  const containerRef = useRef(null);
   const inputRef = useRef(null);
 
   const [query, setQuery] = useState('');
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [isNotifOpen, setIsNotifOpen] = useState(false);
+  const [activePanel, setActivePanel] = useState(null); // 'search' | 'notif' | null
+  const [isLoading, setIsLoading] = useState(true);
+  const [data, setData] = useState({ icd: [], doctors: [], notes: [] });
 
   const currentMenu =
     menuItems.find((item) => item.path === pathname)?.name ||
     (pathname === ROUTES.settings ? 'Pengaturan' : 'Dashboard');
 
-  // Baca data terbaru saat berpindah rute atau membuka panel pencarian/notifikasi
-  const { icdList, doctors, notes } = useMemo(() => {
-    void pathname;
-    void isSearchOpen;
-    void isNotifOpen;
+  useEffect(() => {
+    let active = true;
 
-    return {
-      icdList: readStorageArray(ICD10_STORAGE_KEY, INITIAL_ICD_CODES),
-      doctors: readStorageArray(
-        DOCTOR_SCHEDULE_STORAGE_KEY,
-        INITIAL_DOCTOR_SCHEDULES
-      ),
-      notes: readStorageArray(PERSONAL_NOTES_STORAGE_KEY, INITIAL_PERSONAL_NOTES),
-    };
-  }, [pathname, isSearchOpen, isNotifOpen]);
+    async function loadHeaderData() {
+      setIsLoading(true);
+      try {
+        const [icdRes, doctorsRes, notesRes] = await Promise.all([
+          supabase.from(TABLES.icd).select('*'),
+          supabase.from(TABLES.doctors).select('*'),
+          supabase.from(TABLES.notes).select('*'),
+        ]);
 
-  const pendingHandovers = useMemo(
-    () => notes.filter((n) => n.isImportantHandover && !n.isHandoverDone),
-    [notes]
-  );
+        if (!active) return;
 
-  // Pencarian lintas seluruh data aplikasi
-  const searchResults = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) {
-      return { icd: [], doctors: [], notes: [], total: 0 };
+        setData({
+          icd: icdRes.data || [],
+          doctors: (doctorsRes.data || []).map(normalizeDoctor),
+          notes: (notesRes.data || []).map(normalizeNote),
+        });
+      } catch (err) {
+        console.error('Gagal memuat data header:', err);
+      } finally {
+        if (active) setIsLoading(false);
+      }
     }
 
-    const matchedIcd = icdList
-      .filter(
-        (item) =>
-          String(item.code || '').toLowerCase().includes(q) ||
-          String(item.name || '').toLowerCase().includes(q) ||
-          String(item.description || '').toLowerCase().includes(q)
+    loadHeaderData();
+    return () => {
+      active = false;
+    };
+  }, [pathname]);
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setActivePanel('search');
+        inputRef.current?.focus();
+      } else if (e.key === 'Escape') {
+        setActivePanel(null);
+      }
+    };
+
+    const onClickOutside = (e) => {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setActivePanel(null);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    document.addEventListener('mousedown', onClickOutside);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('mousedown', onClickOutside);
+    };
+  }, []);
+
+  const pendingHandovers = useMemo(
+    () => data.notes.filter((n) => n.isPendingHandover),
+    [data.notes]
+  );
+
+  const searchResults = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return { icd: [], doctors: [], notes: [], total: 0 };
+
+    const icd = data.icd
+      .filter((item) =>
+        [item.code, item.name, item.description].some((v) =>
+          String(v || '').toLowerCase().includes(q)
+        )
       )
       .slice(0, 5);
 
-    const matchedDoctors = doctors
-      .filter((doc) => {
-        const allSlots = Object.values(doc.scheduleByDay || {})
-          .flat()
-          .join(' ')
-          .toLowerCase();
-
-        return (
-          String(doc.name || '').toLowerCase().includes(q) ||
-          String(doc.specialty || '').toLowerCase().includes(q) ||
-          String(doc.clinic || '').toLowerCase().includes(q) ||
-          allSlots.includes(q)
-        );
-      })
+    const doctors = data.doctors
+      .filter(
+        (doc) =>
+          [doc.name, doc.specialty, doc.clinic].some((v) =>
+            v.toLowerCase().includes(q)
+          ) || doc.slotsText.includes(q)
+      )
       .slice(0, 5);
 
-    const matchedNotes = notes
-      .filter(
-        (note) =>
-          String(note.title || '').toLowerCase().includes(q) ||
-          String(note.content || '').toLowerCase().includes(q) ||
-          String(note.category || '').toLowerCase().includes(q) ||
-          String(note.insuranceProvider || '').toLowerCase().includes(q)
+    const notes = data.notes
+      .filter((note) =>
+        [note.title, note.content, note.category, note.insuranceProvider].some((v) =>
+          v.toLowerCase().includes(q)
+        )
       )
       .slice(0, 5);
 
     return {
-      icd: matchedIcd,
-      doctors: matchedDoctors,
-      notes: matchedNotes,
-      total: matchedIcd.length + matchedDoctors.length + matchedNotes.length,
+      icd,
+      doctors,
+      notes,
+      total: icd.length + doctors.length + notes.length,
     };
-  }, [query, icdList, doctors, notes]);
+  }, [query, data]);
 
-  // Shortcut Cmd/Ctrl + K dan Escape
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setIsNotifOpen(false);
-        setIsSearchOpen(true);
-        inputRef.current?.focus();
-      } else if (e.key === 'Escape') {
-        setIsSearchOpen(false);
-        setIsNotifOpen(false);
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
-
-  // Tutup dropdown saat klik di luar area header search & notifikasi
-  useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (
-        searchContainerRef.current &&
-        !searchContainerRef.current.contains(e.target)
-      ) {
-        setIsSearchOpen(false);
-        setIsNotifOpen(false);
-      }
-    };
-
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  const handleNavigateResult = (targetPath, focusKeyword = '') => {
-    setIsSearchOpen(false);
-    setIsNotifOpen(false);
+  const goTo = (path, searchFromHeader = '') => {
+    setActivePanel(null);
     setQuery('');
-    navigate(targetPath, {
-      state: focusKeyword ? { searchFromHeader: focusKeyword } : undefined,
+    navigate(path, {
+      state: searchFromHeader ? { searchFromHeader } : undefined,
     });
+  };
+
+  const renderSection = (title, Icon, items, renderItem) => {
+    if (!items.length) return null;
+    return (
+      <div>
+        <div className="mb-1 flex items-center gap-1.5 px-2 text-[11px] font-semibold tracking-wider text-zinc-400 uppercase">
+          <Icon size={12} className="text-orange-700" />
+          <span>{title}</span>
+        </div>
+        <div className="space-y-1">{items.map(renderItem)}</div>
+      </div>
+    );
   };
 
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-orange-200/60 bg-white/90 px-4 shadow-2xs backdrop-blur-md lg:px-8">
-      {/* Kiri: Tombol Mobile Menu + Breadcrumb Modern */}
       <div className="flex items-center gap-3">
         <button
           type="button"
@@ -196,22 +209,21 @@ export default function Header({ onOpenMobileMenu }) {
         </div>
       </div>
 
-      {/* Kanan: Pencarian Global + Notifikasi Operan */}
-      <div ref={searchContainerRef} className="relative flex items-center gap-2.5">
-        {/* Search Input Global */}
+      <div ref={containerRef} className="relative flex items-center gap-2.5">
         <div className="relative flex items-center gap-2 rounded-xl border border-zinc-200/90 bg-zinc-50/80 px-3 py-1.5 text-sm transition-all focus-within:border-orange-400 focus-within:bg-white focus-within:ring-3 focus-within:ring-orange-100">
-          <Search size={15} className="shrink-0 text-orange-700/80" />
+          {isLoading ? (
+            <Loader2 size={15} className="shrink-0 animate-spin text-orange-700" />
+          ) : (
+            <Search size={15} className="shrink-0 text-orange-700/80" />
+          )}
           <input
             ref={inputRef}
             type="text"
             value={query}
-            onFocus={() => {
-              setIsSearchOpen(true);
-              setIsNotifOpen(false);
-            }}
+            onFocus={() => setActivePanel('search')}
             onChange={(e) => {
               setQuery(e.target.value);
-              setIsSearchOpen(true);
+              setActivePanel('search');
             }}
             placeholder="Cari ICD-10, dokter, atau note..."
             className="w-36 bg-transparent text-xs text-zinc-900 outline-none placeholder:text-zinc-400 sm:w-52 lg:w-64"
@@ -232,13 +244,11 @@ export default function Header({ onOpenMobileMenu }) {
           )}
         </div>
 
-        {/* Tombol Notifikasi Operan Belum Selesai */}
         <button
           type="button"
-          onClick={() => {
-            setIsNotifOpen((prev) => !prev);
-            setIsSearchOpen(false);
-          }}
+          onClick={() =>
+            setActivePanel((prev) => (prev === 'notif' ? null : 'notif'))
+          }
           aria-label="Notifikasi operan penting"
           className="relative rounded-xl border border-zinc-200/90 bg-white p-2 text-zinc-600 shadow-2xs transition hover:border-orange-200 hover:bg-orange-50/60 hover:text-orange-900"
         >
@@ -250,8 +260,7 @@ export default function Header({ onOpenMobileMenu }) {
           )}
         </button>
 
-        {/* Dropdown Hasil Pencarian Global */}
-        {isSearchOpen && query.trim() !== '' && (
+        {activePanel === 'search' && query.trim() !== '' && (
           <div className="fixed top-18 right-4 left-4 z-50 max-h-[75vh] overflow-y-auto rounded-2xl border border-orange-200/80 bg-white p-3 shadow-xl sm:absolute sm:top-12 sm:right-0 sm:left-auto sm:w-96 lg:w-md">
             <div className="mb-2 flex items-center justify-between border-b border-zinc-100 px-2 pb-2">
               <span className="text-xs font-medium text-zinc-500">
@@ -265,136 +274,106 @@ export default function Header({ onOpenMobileMenu }) {
 
             {searchResults.total > 0 ? (
               <div className="space-y-3">
-                {/* 1. Kode ICD-10 */}
-                {searchResults.icd.length > 0 && (
-                  <div>
-                    <div className="mb-1 flex items-center gap-1.5 px-2 text-[11px] font-semibold tracking-wider text-zinc-400 uppercase">
-                      <Stethoscope size={12} className="text-orange-700" />
-                      <span>Kode Diagnosa ICD-10</span>
-                    </div>
-                    <div className="space-y-1">
-                      {searchResults.icd.map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() =>
-                            handleNavigateResult(ROUTES.diagnoseCodes, item.code)
-                          }
-                          className="flex w-full items-start justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition hover:bg-orange-50/70"
-                        >
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className="rounded bg-orange-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-orange-950">
-                                {item.code}
-                              </span>
-                              <span className="truncate text-xs font-medium text-zinc-900">
-                                {item.name}
-                              </span>
-                            </div>
-                            <p className="mt-0.5 line-clamp-1 text-[11px] text-zinc-500">
-                              {item.description}
-                            </p>
-                          </div>
-                          <ArrowUpRight
-                            size={14}
-                            className="mt-0.5 shrink-0 text-zinc-400"
-                          />
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                {renderSection(
+                  'Kode Diagnosa ICD-10',
+                  Stethoscope,
+                  searchResults.icd,
+                  (item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => goTo(ROUTES.diagnoseCodes, item.code)}
+                      className="flex w-full items-start justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition hover:bg-orange-50/70"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="rounded bg-orange-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-orange-950">
+                            {item.code}
+                          </span>
+                          <span className="truncate text-xs font-medium text-zinc-900">
+                            {item.name}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 line-clamp-1 text-[11px] text-zinc-500">
+                          {item.description}
+                        </p>
+                      </div>
+                      <ArrowUpRight size={14} className="mt-0.5 shrink-0 text-zinc-400" />
+                    </button>
+                  )
                 )}
 
-                {/* 2. Jadwal Dokter */}
-                {searchResults.doctors.length > 0 && (
-                  <div>
-                    <div className="mb-1 flex items-center gap-1.5 px-2 text-[11px] font-semibold tracking-wider text-zinc-400 uppercase">
-                      <Calendar size={12} className="text-orange-700" />
-                      <span>Jadwal Dokter</span>
-                    </div>
-                    <div className="space-y-1">
-                      {searchResults.doctors.map((doc) => (
-                        <button
-                          key={doc.id}
-                          type="button"
-                          onClick={() =>
-                            handleNavigateResult(ROUTES.doctorsSchedules, doc.name)
-                          }
-                          className="flex w-full items-start justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition hover:bg-orange-50/70"
-                        >
-                          <div className="min-w-0">
-                            <p className="truncate text-xs font-medium text-zinc-900">
-                              {doc.name}
-                            </p>
-                            <p className="mt-0.5 truncate text-[11px] text-zinc-500">
-                              {doc.specialty} • {doc.clinic}
-                            </p>
-                          </div>
-                          <ArrowUpRight
-                            size={14}
-                            className="mt-0.5 shrink-0 text-zinc-400"
-                          />
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                {renderSection(
+                  'Jadwal Dokter',
+                  Calendar,
+                  searchResults.doctors,
+                  (doc) => (
+                    <button
+                      key={doc.id}
+                      type="button"
+                      onClick={() => goTo(ROUTES.doctorsSchedules, doc.name)}
+                      className="flex w-full items-start justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition hover:bg-orange-50/70"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-medium text-zinc-900">
+                          {doc.name}
+                        </p>
+                        <p className="mt-0.5 truncate text-[11px] text-zinc-500">
+                          {doc.specialty} • {doc.clinic}
+                        </p>
+                      </div>
+                      <ArrowUpRight size={14} className="mt-0.5 shrink-0 text-zinc-400" />
+                    </button>
+                  )
                 )}
 
-                {/* 3. Note Pribadi & Operan */}
-                {searchResults.notes.length > 0 && (
-                  <div>
-                    <div className="mb-1 flex items-center gap-1.5 px-2 text-[11px] font-semibold tracking-wider text-zinc-400 uppercase">
-                      <StickyNote size={12} className="text-orange-700" />
-                      <span>Note Pribadi & Operan</span>
-                    </div>
-                    <div className="space-y-1">
-                      {searchResults.notes.map((note) => (
-                        <button
-                          key={note.id}
-                          type="button"
-                          onClick={() =>
-                            handleNavigateResult(ROUTES.personalNotes, note.title)
-                          }
-                          className="flex w-full items-start justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition hover:bg-orange-50/70"
-                        >
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              <span className="truncate text-xs font-medium text-zinc-900">
-                                {note.title}
-                              </span>
-                              <span className="shrink-0 rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] text-zinc-600">
-                                {note.category}
-                              </span>
-                            </div>
-                            <p className="mt-0.5 line-clamp-1 text-[11px] text-zinc-500">
-                              {note.content}
-                            </p>
-                          </div>
-                          <ArrowUpRight
-                            size={14}
-                            className="mt-0.5 shrink-0 text-zinc-400"
-                          />
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                {renderSection(
+                  'Note Pribadi & Operan',
+                  StickyNote,
+                  searchResults.notes,
+                  (note) => (
+                    <button
+                      key={note.id}
+                      type="button"
+                      onClick={() => goTo(ROUTES.personalNotes, note.title)}
+                      className="flex w-full items-start justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition hover:bg-orange-50/70"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate text-xs font-medium text-zinc-900">
+                            {note.title}
+                          </span>
+                          <span className="shrink-0 rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] text-zinc-600">
+                            {note.category}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 line-clamp-1 text-[11px] text-zinc-500">
+                          {note.content}
+                        </p>
+                      </div>
+                      <ArrowUpRight size={14} className="mt-0.5 shrink-0 text-zinc-400" />
+                    </button>
+                  )
                 )}
               </div>
             ) : (
               <div className="px-3 py-8 text-center">
                 <p className="text-xs font-medium text-zinc-700">
-                  Tidak ada data yang cocok dengan "{query.trim()}"
+                  {isLoading
+                    ? 'Memuat data dari server...'
+                    : `Tidak ada data yang cocok dengan "${query.trim()}"`}
                 </p>
-                <p className="mt-1 text-[11px] text-zinc-400">
-                  Coba cari kode ICD-10, nama dokter, asuransi, atau kata kunci note.
-                </p>
+                {!isLoading && (
+                  <p className="mt-1 text-[11px] text-zinc-400">
+                    Coba cari kode ICD-10, nama dokter, asuransi, atau kata kunci note.
+                  </p>
+                )}
               </div>
             )}
           </div>
         )}
 
-        {/* Dropdown Notifikasi Operan Penting */}
-        {isNotifOpen && (
+        {activePanel === 'notif' && (
           <div className="fixed top-18 right-4 left-4 z-50 rounded-2xl border border-orange-200/80 bg-white p-3 shadow-xl sm:absolute sm:top-12 sm:right-0 sm:left-auto sm:w-88">
             <div className="flex items-center justify-between border-b border-zinc-100 px-2 pb-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-900">
@@ -403,7 +382,7 @@ export default function Header({ onOpenMobileMenu }) {
               </span>
               <button
                 type="button"
-                onClick={() => handleNavigateResult(ROUTES.personalNotes)}
+                onClick={() => goTo(ROUTES.personalNotes)}
                 className="text-[11px] font-medium text-orange-900 hover:underline"
               >
                 Lihat Semua
@@ -416,9 +395,7 @@ export default function Header({ onOpenMobileMenu }) {
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() =>
-                      handleNavigateResult(ROUTES.personalNotes, item.title)
-                    }
+                    onClick={() => goTo(ROUTES.personalNotes, item.title)}
                     className="w-full rounded-xl px-2.5 py-2 text-left transition hover:bg-rose-50/50"
                   >
                     <p className="truncate text-xs font-semibold text-zinc-900">

@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import { Pin } from 'lucide-react';
 
-export default function PinnedNotesSection({ items, loading, errorMsg }) {
+export default function PinnedNoteSection({ items, loading, errorMsg }) {
   return (
     <section className="overflow-hidden rounded-xl border border-orange-200/80 bg-white shadow-2xs">
       <div className="flex items-center justify-between border-b border-orange-100 bg-orange-50/60 px-5 py-3.5">

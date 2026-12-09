@@ -1,6 +1,6 @@
 import { AlertCircle, Pin, UserCheck, Plane } from 'lucide-react';
 
-export default function DashboardSummaryCards({
+export default function DashboardSummaryCard({
   loadingNotes,
   loadingDoctors,
   todayDay,

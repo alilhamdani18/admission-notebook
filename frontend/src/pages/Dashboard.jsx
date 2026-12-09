@@ -3,9 +3,9 @@ import { Link } from 'react-router';
 import { ArrowRight } from 'lucide-react';
 import { useDashboardData } from '../hooks/useDashboardData';
 import PageHeader from '../components/ui/PageHeader';
-import DashboardSummaryCards from '../components/dashboard/DashboardSummaryCards';
+import DashboardSummaryCards from '../components/dashboard/DashboardSummaryCard';
 import HandoverSection from '../components/dashboard/HandOverSection';
-import PinnedNotesSection from '../components/dashboard/PinnedNotesSection';
+import PinnedNoteSection from '../components/dashboard/PinnedNoteSection';
 import DoctorStatusOverview from '../components/dashboard/DoctorStatusOverview';
 
 export default function Dashboard({ title = 'Dashboard' }) {
@@ -81,7 +81,7 @@ export default function Dashboard({ title = 'Dashboard' }) {
           onMarkDone={handleMarkHandoverDone}
         />
 
-        <PinnedNotesSection
+        <PinnedNoteSection
           items={pinnedOnlyNotes}
           loading={loadingNotes}
           errorMsg={notesError}
