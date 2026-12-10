@@ -11,9 +11,12 @@ import {
   AlertCircle,
   ArrowUpRight,
   Loader2,
+  LogOut,
 } from 'lucide-react';
 import { menuItems } from '../data/mockData';
 import { supabase } from '../../../backend/config/supabaseClient';
+import { useAuth } from '../hooks/useAuth';
+import LogoutConfirmModal from '../components/ui/LogoutConfirmModal';
 
 const ROUTES = {
   dashboard: '/',
@@ -21,6 +24,7 @@ const ROUTES = {
   diagnoseCodes: '/diagnose-codes',
   personalNotes: '/personal-notes',
   settings: '/settings',
+  login: '/login',
 };
 
 const TABLES = {
@@ -54,12 +58,15 @@ const normalizeNote = (note) => ({
 export default function Header({ onOpenMobileMenu }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  const { signOut } = useAuth();
   const containerRef = useRef(null);
   const inputRef = useRef(null);
 
   const [query, setQuery] = useState('');
-  const [activePanel, setActivePanel] = useState(null); // 'search' | 'notif' | null
+  const [activePanel, setActivePanel] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
   const [data, setData] = useState({ icd: [], doctors: [], notes: [] });
 
   const currentMenu =
@@ -173,6 +180,24 @@ export default function Header({ onOpenMobileMenu }) {
     });
   };
 
+  const handleConfirmLogout = async () => {
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
+    try {
+      if (typeof signOut === 'function') {
+        await signOut();
+      } else {
+        await supabase.auth.signOut();
+      }
+    } catch (err) {
+      console.error('Gagal logout:', err);
+    } finally {
+      setIsLoggingOut(false);
+      setIsLogoutModalOpen(false);
+      navigate(ROUTES.login, { replace: true });
+    }
+  };
+
   const renderSection = (title, Icon, items, renderItem) => {
     if (!items.length) return null;
     return (
@@ -258,6 +283,27 @@ export default function Header({ onOpenMobileMenu }) {
               {pendingHandovers.length}
             </span>
           )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setActivePanel(null);
+            setIsLogoutModalOpen(true);
+          }}
+          disabled={isLoggingOut}
+          aria-label="Logout"
+          title="Logout"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-orange-200/90 bg-orange-50/80 px-2.5 py-2 text-xs font-semibold text-orange-900 shadow-2xs transition hover:border-orange-400 hover:bg-orange-500 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {isLoggingOut ? (
+            <Loader2 size={15} className="animate-spin" />
+          ) : (
+            <LogOut size={15} />
+          )}
+          <span className="hidden sm:inline">
+            {isLoggingOut ? 'Keluar...' : 'Logout'}
+          </span>
         </button>
 
         {activePanel === 'search' && query.trim() !== '' && (
@@ -415,6 +461,13 @@ export default function Header({ onOpenMobileMenu }) {
           </div>
         )}
       </div>
+
+      <LogoutConfirmModal
+        isOpen={isLogoutModalOpen}
+        isSubmitting={isLoggingOut}
+        onClose={() => setIsLogoutModalOpen(false)}
+        onConfirm={handleConfirmLogout}
+      />
     </header>
   );
 }

@@ -1,7 +1,11 @@
-import { NavLink } from 'react-router';
-import { X, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { useState } from 'react';
+import { NavLink, useNavigate } from 'react-router';
+import { X, PanelLeftClose, PanelLeftOpen, NotebookPen, LogOut } from 'lucide-react';
 import { menuItems } from '../data/mockData';
-import { NotebookPen } from 'lucide-react';
+import { useAuth } from '../hooks/useAuth';
+import LogoutConfirmModal from '../components/ui/LogoutConfirmModal';
+
+const INTERNAL_DOMAIN = '@admission.local';
 
 export default function Sidebar({
   isMobileOpen,
@@ -9,6 +13,42 @@ export default function Sidebar({
   isCollapsed,
   setIsCollapsed,
 }) {
+  const { user, signOut } = useAuth();
+  const navigate = useNavigate();
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
+
+  const handleConfirmLogout = async () => {
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
+    try {
+      if (typeof signOut === 'function') {
+        await signOut();
+      }
+    } finally {
+      setIsLoggingOut(false);
+      setIsLogoutModalOpen(false);
+      setIsMobileOpen(false);
+      navigate('/login', { replace: true });
+    }
+  };
+
+  const rawUsername = user?.email?.replace(INTERNAL_DOMAIN, '') || '';
+
+  const displayName =
+    user?.user_metadata?.full_name ||
+    (rawUsername ? rawUsername.toUpperCase() : 'ALIL HD');
+
+  const displaySubtitle = rawUsername ? `@${rawUsername}` : 'Admission Notebook';
+
+  const initials =
+    displayName
+      .split(' ')
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase())
+      .join('') || 'BS';
+
   return (
     <>
       {/* Backdrop Mobile */}
@@ -29,7 +69,7 @@ export default function Sidebar({
         <div className="flex h-16 items-center justify-between px-4">
           <div className="flex items-center gap-2.5 overflow-hidden">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-orange-900 text-white">
-              <NotebookPen size={16}/>
+              <NotebookPen size={16} />
             </div>
             {!isCollapsed && (
               <span className="text-sm font-semibold tracking-tight text-orange-900 whitespace-nowrap">
@@ -39,6 +79,7 @@ export default function Sidebar({
           </div>
 
           <button
+            type="button"
             onClick={() => setIsMobileOpen(false)}
             className="rounded-md p-1.5 text-orange-400 hover:bg-orange-100 hover:text-orange-900 lg:hidden"
           >
@@ -87,43 +128,77 @@ export default function Sidebar({
           })}
         </nav>
 
-        {/* Footer Sidebar (Profil & Collapse Trigger) */}
+        {/* Footer Sidebar (Profil, Logout & Collapse Trigger) */}
         <div className="border-t border-orange-100 p-3">
-          <div className={`flex items-center justify-between ${isCollapsed ? 'lg:justify-center' : ''}`}>
+          <div className={`flex items-center justify-between gap-2 ${isCollapsed ? 'lg:justify-center' : ''}`}>
             <div className="flex items-center gap-2.5 overflow-hidden">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-orange-200 bg-orange-100 text-xs font-medium text-orange-700">
-                BS
+              <div
+                title={displaySubtitle}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-orange-200 bg-orange-100 text-xs font-medium text-orange-700"
+              >
+                {initials}
               </div>
               {!isCollapsed && (
                 <div className="overflow-hidden text-left">
-                  <p className="truncate text-xs font-medium text-orange-900">ALIL HD</p>
-                  <p className="truncate text-[11px] text-orange-400">Admission Notebook</p>
+                  <p className="truncate text-xs font-medium text-orange-900">{displayName}</p>
+                  <p className="truncate text-[11px] text-orange-400">{displaySubtitle}</p>
                 </div>
               )}
             </div>
 
             {!isCollapsed && (
-              <button
-                onClick={() => setIsCollapsed(true)}
-                className="hidden rounded-md p-1.5 text-orange-400 hover:bg-orange-100 hover:text-orange-700 lg:block"
-                title="Perkecil sidebar"
-              >
-                <PanelLeftClose size={16} />
-              </button>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setIsLogoutModalOpen(true)}
+                  disabled={isLoggingOut}
+                  className="rounded-md p-1.5 text-orange-500 transition hover:bg-orange-100 hover:text-orange-900 disabled:opacity-50"
+                  title="Logout"
+                >
+                  <LogOut size={16} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsCollapsed(true)}
+                  className="hidden rounded-md p-1.5 text-orange-400 hover:bg-orange-100 hover:text-orange-700 lg:block"
+                  title="Perkecil sidebar"
+                >
+                  <PanelLeftClose size={16} />
+                </button>
+              </div>
             )}
           </div>
 
           {isCollapsed && (
-            <button
-              onClick={() => setIsCollapsed(false)}
-              className="mt-3 hidden w-full justify-center rounded-md p-1.5 text-orange-400 hover:bg-orange-100 hover:text-orange-700 lg:flex"
-              title="Perluas sidebar"
-            >
-              <PanelLeftOpen size={16} />
-            </button>
+            <div className="mt-2.5 flex flex-col items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setIsLogoutModalOpen(true)}
+                disabled={isLoggingOut}
+                className="flex w-full justify-center rounded-md p-1.5 text-orange-500 transition hover:bg-orange-100 hover:text-orange-900 disabled:opacity-50"
+                title="Logout"
+              >
+                <LogOut size={16} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsCollapsed(false)}
+                className="hidden w-full justify-center rounded-md p-1.5 text-orange-400 hover:bg-orange-100 hover:text-orange-700 lg:flex"
+                title="Perluas sidebar"
+              >
+                <PanelLeftOpen size={16} />
+              </button>
+            </div>
           )}
         </div>
       </aside>
+
+      <LogoutConfirmModal
+        isOpen={isLogoutModalOpen}
+        isSubmitting={isLoggingOut}
+        onClose={() => setIsLogoutModalOpen(false)}
+        onConfirm={handleConfirmLogout}
+      />
     </>
   );
 }
