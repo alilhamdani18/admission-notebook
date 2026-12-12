@@ -180,23 +180,23 @@ export default function Header({ onOpenMobileMenu }) {
     });
   };
 
+ 
   const handleConfirmLogout = async () => {
     if (isLoggingOut) return;
+
     setIsLoggingOut(true);
+
     try {
       if (typeof signOut === 'function') {
         await signOut();
-      } else {
-        await supabase.auth.signOut();
       }
-    } catch (err) {
-      console.error('Gagal logout:', err);
     } finally {
       setIsLoggingOut(false);
       setIsLogoutModalOpen(false);
-      navigate(ROUTES.login, { replace: true });
+      navigate('/login', { replace: true });
     }
   };
+
 
   const renderSection = (title, Icon, items, renderItem) => {
     if (!items.length) return null;
