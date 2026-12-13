@@ -8,7 +8,7 @@ import { usePriceListRoom } from '../hooks/usePriceListRoom';
 import AsyncPageState from '../components/ui/AsyncPageState';
 import PageHeader from '../components/ui/PageHeader';
 import SearchInput from '../components/ui/SearchInput';
-import CaseUpgradeGrid from '../components/priceList/caseUpgradeGrid';
+import CaseUpgradeGrid from '../components/priceList/CaseUpgradeGrid';
 import RoomPricelistView from '../components/priceList/RoomPriceListView';
 import CaseFormModal from '../components/priceList/CaseFormModal';
 import RoomFormModal from '../components/priceList/RoomFormModal';
