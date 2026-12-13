@@ -6,6 +6,7 @@ export const NOTE_CATEGORIES = [
   'Prosedur & Alur',
   'Kontak & Unit',
   'Pengingat',
+  'Asuransi',
 ];
 
 export const formatNoteTimestamp = (date = new Date()) => {

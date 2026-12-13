@@ -31,7 +31,7 @@ export default function IcdCodeList({
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-medium text-zinc-400">
+                  <span className="text-lg font-medium text-zinc-400">
                     #{index + 1}
                   </span>
                   <IcdCodeBadge
@@ -53,12 +53,12 @@ export default function IcdCodeList({
                 </button>
               </div>
 
-              <p className="mt-2.5 text-sm font-semibold text-zinc-900">
+              <p className="mt-2.5 text-md font-semibold text-zinc-900">
                 {item.name}
               </p>
 
               {item.description && item.description !== '-' && (
-                <p className="mt-1 text-xs leading-relaxed text-zinc-600">
+                <p className="mt-1 text-sm leading-relaxed text-zinc-600">
                   {item.description}
                 </p>
               )}
