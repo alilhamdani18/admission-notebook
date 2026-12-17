@@ -36,6 +36,7 @@ export default function DoctorsSchedules() {
     summary,
     groupedDoctors,
     hasAnyResult,
+    getDoctorScheduleForDate,
     saveInactiveSlots,
     clearInactiveDate,
     saveLeave,
@@ -47,26 +48,26 @@ export default function DoctorsSchedules() {
   const [leaveModalDoc, setLeaveModalDoc] = useState(null);
 
   const handleSaveInactive = useCallback(
-    async (doctorId, nextSlots) => {
+    async (doctorId, nextSlots, targetDate = selectedDate) => {
       try {
-        await saveInactiveSlots(doctorId, nextSlots);
+        await saveInactiveSlots(doctorId, nextSlots, targetDate);
         setInactiveModalDoc(null);
       } catch (err) {
         alert(`Gagal menyimpan status tidak praktek: ${err.message}`);
       }
     },
-    [saveInactiveSlots]
+    [saveInactiveSlots, selectedDate]
   );
 
   const handleClearInactive = useCallback(
-    async (doctorId) => {
+    async (doctorId, targetDate = selectedDate) => {
       try {
-        await clearInactiveDate(doctorId);
+        await clearInactiveDate(doctorId, targetDate);
       } catch (err) {
         alert(`Gagal mengaktifkan jadwal: ${err.message}`);
       }
     },
-    [clearInactiveDate]
+    [clearInactiveDate, selectedDate]
   );
 
   const handleSaveLeaveModal = useCallback(
@@ -292,16 +293,19 @@ export default function DoctorsSchedules() {
                 title="Dokter Spesialis Obgyn"
                 badgeStyle="bg-rose-50 text-rose-800 border-rose-200"
                 doctors={groupedDoctors.obgyn}
+                selectedDate={selectedDate}
               />
               <WeeklyScheduleGroupTable
                 title="Dokter Spesialis Anak"
                 badgeStyle="bg-sky-50 text-sky-800 border-sky-200"
                 doctors={groupedDoctors.anak}
+                selectedDate={selectedDate}
               />
               <WeeklyScheduleGroupTable
                 title="Spesialis Lainnya & Terapis"
                 badgeStyle="bg-zinc-100 text-zinc-700 border-zinc-200"
                 doctors={groupedDoctors.lainnya}
+                selectedDate={selectedDate}
               />
             </div>
           )
@@ -327,6 +331,7 @@ export default function DoctorsSchedules() {
           selectedDate={selectedDate}
           activeDay={activeDay}
           saving={saving}
+          getScheduleForDate={getDoctorScheduleForDate}
           onClose={() => setInactiveModalDoc(null)}
           onSubmit={handleSaveInactive}
         />

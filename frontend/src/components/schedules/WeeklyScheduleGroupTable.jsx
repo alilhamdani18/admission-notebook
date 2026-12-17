@@ -1,12 +1,54 @@
 import { Users } from 'lucide-react';
 import { DAYS_OF_WEEK } from '@backend/services/doctorScheduleServices';
+import { getDayNameFromDate } from '../../utils/scheduleDate';
+
+const parseDoctorId = (rawId) => {
+  const str = String(rawId ?? '').trim().toLowerCase();
+  const match = str.match(/^([a-z]+(?:-[a-z]+)*)-(\d+)$/i);
+
+  if (match) {
+    return {
+      prefix: match[1],
+      num: Number(match[2]),
+      raw: str,
+    };
+  }
+
+  return {
+    prefix: str,
+    num: Number.MAX_SAFE_INTEGER,
+    raw: str,
+  };
+};
+
+const compareDoctorId = (a, b) => {
+  const pa = parseDoctorId(a?.id);
+  const pb = parseDoctorId(b?.id);
+
+  if (pa.prefix !== pb.prefix) {
+    return pa.prefix.localeCompare(pb.prefix, 'id', { sensitivity: 'base' });
+  }
+
+  if (pa.num !== pb.num) {
+    return pa.num - pb.num;
+  }
+
+  return pa.raw.localeCompare(pb.raw, 'id', {
+    numeric: true,
+    sensitivity: 'base',
+  });
+};
 
 export default function WeeklyScheduleGroupTable({
   title,
   badgeStyle,
   doctors,
+  selectedDate,
 }) {
-  if (doctors.length === 0) return null;
+  if (!Array.isArray(doctors) || doctors.length === 0) return null;
+
+  const sortedDoctors = [...doctors].sort(compareDoctorId);
+  const selectedDay = selectedDate ? getDayNameFromDate(selectedDate) : '';
 
   return (
     <section className="overflow-hidden rounded-xl border border-zinc-200/80 bg-white shadow-2xs">
@@ -18,7 +60,7 @@ export default function WeeklyScheduleGroupTable({
           {title}
         </span>
         <span className="text-xs font-medium text-zinc-600">
-          {doctors.length} nama
+          {sortedDoctors.length} nama
         </span>
       </div>
 
@@ -43,19 +85,33 @@ export default function WeeklyScheduleGroupTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-zinc-100">
-            {doctors.map((doc, idx) => (
+            {sortedDoctors.map((doc, idx) => (
               <tr key={doc.id} className="align-top hover:bg-orange-50/25">
                 <td className="border-r border-zinc-100 px-3 py-3 text-center font-medium text-zinc-500">
                   {idx + 1}
                 </td>
                 <td className="border-r border-zinc-100 px-3 py-3 font-medium text-zinc-900">
-                  {doc.name}
+                  <div>{doc.name}</div>
+                  {doc.clinic && (
+                    <div className="mt-0.5 text-[11px] font-normal text-zinc-500">
+                      {doc.clinic}
+                    </div>
+                  )}
                 </td>
                 {DAYS_OF_WEEK.map((day) => {
                   const slots = doc.scheduleByDay?.[day] || [];
                   const hasTumbang =
                     Array.isArray(doc.tumbangDays) &&
                     doc.tumbangDays.includes(day);
+
+                  const isSelectedDay = selectedDate && day === selectedDay;
+                  const inactiveOnSelectedDay =
+                    isSelectedDay && Array.isArray(doc.inactiveSlots)
+                      ? doc.inactiveSlots
+                      : [];
+                  const leaveOnSelectedDay = Boolean(
+                    isSelectedDay && doc.isOnLeave
+                  );
 
                   return (
                     <td
@@ -67,19 +123,39 @@ export default function WeeklyScheduleGroupTable({
                           TUMBANG
                         </div>
                       )}
+
+                      {leaveOnSelectedDay && (
+                        <div className="mb-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
+                          CUTI ({selectedDate})
+                        </div>
+                      )}
+
                       {slots.length > 0 ? (
                         <div className="space-y-1">
-                          {slots.map((slot) => (
-                            <div
-                              key={slot}
-                              className="rounded bg-orange-50/90 px-1.5 py-0.5 font-medium text-zinc-800"
-                            >
-                              {slot}
-                            </div>
-                          ))}
+                          {slots.map((slot) => {
+                            const isSlotInactive =
+                              leaveOnSelectedDay ||
+                              inactiveOnSelectedDay.includes(slot);
+
+                            return (
+                              <div
+                                key={slot}
+                                className={`rounded px-1.5 py-0.5 font-medium ${
+                                  isSlotInactive
+                                    ? 'bg-rose-50 text-rose-700 line-through'
+                                    : 'bg-orange-50/90 text-zinc-800'
+                                }`}
+                              >
+                                {slot}
+                              </div>
+                            );
+                          })}
                         </div>
                       ) : (
-                        !hasTumbang && <span className="text-zinc-300">-</span>
+                        !hasTumbang &&
+                        !leaveOnSelectedDay && (
+                          <span className="text-zinc-300">-</span>
+                        )
                       )}
                     </td>
                   );

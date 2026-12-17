@@ -105,7 +105,7 @@ export default function DoctorGroupTable({
                               />
                               <span>{slot}</span>
                               {doc.daySlots.length > 1 && (
-                                <span className="rounded bg-white/80 px-1 py-0.2 text-[10px] font-normal text-zinc-500 no-underline">
+                                <span className="rounded bg-white/80 px-1 py-0.5 text-[10px] font-normal text-zinc-500 no-underline">
                                   Sesi {slotIdx + 1}
                                 </span>
                               )}

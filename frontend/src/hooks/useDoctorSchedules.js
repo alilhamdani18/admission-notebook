@@ -11,6 +11,43 @@ import {
   isDoctorOnLeave,
 } from '../utils/scheduleDate';
 
+const parseDoctorId = (rawId) => {
+  const str = String(rawId ?? '').trim().toLowerCase();
+  const match = str.match(/^([a-z]+(?:-[a-z]+)*)-(\d+)$/i);
+
+  if (match) {
+    return {
+      prefix: match[1],
+      num: Number(match[2]),
+      raw: str,
+    };
+  }
+
+  return {
+    prefix: str,
+    num: Number.MAX_SAFE_INTEGER,
+    raw: str,
+  };
+};
+
+export const compareDoctorId = (a, b) => {
+  const pa = parseDoctorId(a?.id);
+  const pb = parseDoctorId(b?.id);
+
+  if (pa.prefix !== pb.prefix) {
+    return pa.prefix.localeCompare(pb.prefix, 'id', { sensitivity: 'base' });
+  }
+
+  if (pa.num !== pb.num) {
+    return pa.num - pb.num;
+  }
+
+  return pa.raw.localeCompare(pb.raw, 'id', {
+    numeric: true,
+    sensitivity: 'base',
+  });
+};
+
 export function useDoctorSchedules() {
   const [doctors, setDoctors] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -41,7 +78,9 @@ export function useDoctorSchedules() {
         }
       } catch (err) {
         if (isMounted) {
-          setErrorMsg(err.message || 'Gagal memuat jadwal dokter dari Supabase.');
+          setErrorMsg(
+            err.message || 'Gagal memuat jadwal dokter dari Supabase.'
+          );
         }
       } finally {
         if (isMounted) setLoading(false);
@@ -60,7 +99,9 @@ export function useDoctorSchedules() {
   );
 
   const doctorsWithStatus = useMemo(() => {
-    return doctors.map((doc) => {
+    const sortedDoctors = [...doctors].sort(compareDoctorId);
+
+    return sortedDoctors.map((doc) => {
       const onLeave = isDoctorOnLeave(doc.leave, selectedDate);
       const daySlots = doc.scheduleByDay?.[activeDay] || [];
       const inactiveSlots = Array.isArray(doc.inactiveSlotsByDate?.[selectedDate])
@@ -156,18 +197,57 @@ export function useDoctorSchedules() {
     };
   }, [filteredDoctors]);
 
+  const getDoctorScheduleForDate = useCallback(
+    (doctorId, dateStr = selectedDate) => {
+      const doc = doctors.find((d) => d.id === doctorId);
+      if (!doc || !dateStr) {
+        return {
+          dayName: '',
+          daySlots: [],
+          inactiveSlots: [],
+          isOnLeave: false,
+        };
+      }
+
+      const dayName = getDayNameFromDate(dateStr);
+      const daySlots = doc.scheduleByDay?.[dayName] || [];
+      const rawInactive = doc.inactiveSlotsByDate?.[dateStr];
+      const inactiveSlots = Array.isArray(rawInactive)
+        ? rawInactive.filter((slot) => daySlots.includes(slot))
+        : [];
+
+      return {
+        dayName,
+        daySlots,
+        inactiveSlots,
+        isOnLeave: isDoctorOnLeave(doc.leave, dateStr),
+      };
+    },
+    [doctors, selectedDate]
+  );
+
   const saveInactiveSlots = useCallback(
-    async (doctorId, nextSlots) => {
+    async (doctorId, nextSlots, targetDate = selectedDate) => {
+      if (!targetDate) return;
+
       const currentDoc = doctors.find((d) => d.id === doctorId);
+      const dayName = getDayNameFromDate(targetDate);
+      const validDaySlots = currentDoc?.scheduleByDay?.[dayName] || [];
+
+      const sanitizedSlots = Array.isArray(nextSlots)
+        ? nextSlots.filter((slot) => validDaySlots.includes(slot))
+        : [];
+
       const nextMap = { ...(currentDoc?.inactiveSlotsByDate || {}) };
 
-      if (nextSlots.length === 0) {
-        delete nextMap[selectedDate];
+      if (sanitizedSlots.length === 0) {
+        delete nextMap[targetDate];
       } else {
-        nextMap[selectedDate] = nextSlots;
+        nextMap[targetDate] = sanitizedSlots;
       }
 
       setSaving(true);
+      setErrorMsg('');
       try {
         const updated = await updateDoctorSchedule(doctorId, {
           inactiveSlotsByDate: nextMap,
@@ -175,6 +255,11 @@ export function useDoctorSchedules() {
         setDoctors((prev) =>
           prev.map((doc) => (doc.id === updated.id ? updated : doc))
         );
+      } catch (err) {
+        setErrorMsg(
+          err.message || 'Gagal menyimpan pengaturan jadwal tidak praktek.'
+        );
+        throw err;
       } finally {
         setSaving(false);
       }
@@ -183,12 +268,15 @@ export function useDoctorSchedules() {
   );
 
   const clearInactiveDate = useCallback(
-    async (doctorId) => {
+    async (doctorId, targetDate = selectedDate) => {
+      if (!targetDate) return;
+
       const currentDoc = doctors.find((d) => d.id === doctorId);
       const nextMap = { ...(currentDoc?.inactiveSlotsByDate || {}) };
-      delete nextMap[selectedDate];
+      delete nextMap[targetDate];
 
       setSaving(true);
+      setErrorMsg('');
       try {
         const updated = await updateDoctorSchedule(doctorId, {
           inactiveSlotsByDate: nextMap,
@@ -196,6 +284,12 @@ export function useDoctorSchedules() {
         setDoctors((prev) =>
           prev.map((doc) => (doc.id === updated.id ? updated : doc))
         );
+      } catch (err) {
+        setErrorMsg(
+          err.message ||
+            'Gagal mereset jadwal tidak praktek pada tanggal tersebut.'
+        );
+        throw err;
       } finally {
         setSaving(false);
       }
@@ -210,6 +304,7 @@ export function useDoctorSchedules() {
       leaveForm.from <= leaveForm.to ? leaveForm.to : leaveForm.from;
 
     setSaving(true);
+    setErrorMsg('');
     try {
       const updated = await updateDoctorSchedule(doctorId, {
         leave: {
@@ -221,6 +316,9 @@ export function useDoctorSchedules() {
       setDoctors((prev) =>
         prev.map((doc) => (doc.id === updated.id ? updated : doc))
       );
+    } catch (err) {
+      setErrorMsg(err.message || 'Gagal menyimpan jadwal cuti dokter.');
+      throw err;
     } finally {
       setSaving(false);
     }
@@ -228,11 +326,15 @@ export function useDoctorSchedules() {
 
   const clearLeave = useCallback(async (doctorId) => {
     setSaving(true);
+    setErrorMsg('');
     try {
       const updated = await updateDoctorSchedule(doctorId, { leave: null });
       setDoctors((prev) =>
         prev.map((doc) => (doc.id === updated.id ? updated : doc))
       );
+    } catch (err) {
+      setErrorMsg(err.message || 'Gagal menghapus jadwal cuti dokter.');
+      throw err;
     } finally {
       setSaving(false);
     }
@@ -265,6 +367,7 @@ export function useDoctorSchedules() {
       groupedDoctors.obgyn.length > 0 ||
       groupedDoctors.anak.length > 0 ||
       groupedDoctors.lainnya.length > 0,
+    getDoctorScheduleForDate,
     saveInactiveSlots,
     clearInactiveDate,
     saveLeave,

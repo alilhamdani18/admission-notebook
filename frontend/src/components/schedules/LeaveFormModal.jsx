@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Trash2 } from 'lucide-react';
 import Modal from '../ui/Modal';
 
@@ -11,11 +11,22 @@ export default function LeaveFormModal({
   onClearLeave,
 }) {
   const [form, setForm] = useState(() => ({
-    from: doctor?.leave?.from || defaultDate,
-    to: doctor?.leave?.to || defaultDate,
+    from: doctor?.leave?.from || defaultDate || '',
+    to: doctor?.leave?.to || defaultDate || '',
     note: doctor?.leave?.note || '',
   }));
+
   const fromInputRef = useRef(null);
+
+  useEffect(() => {
+    if (!doctor) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setForm({
+      from: doctor?.leave?.from || defaultDate || '',
+      to: doctor?.leave?.to || defaultDate || '',
+      note: doctor?.leave?.note || '',
+    });
+  }, [doctor, defaultDate]);
 
   if (!doctor) return null;
 
@@ -82,7 +93,7 @@ export default function LeaveFormModal({
               type="button"
               onClick={() => onClearLeave(doctor.id)}
               disabled={saving}
-              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 hover:bg-rose-100"
+              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 hover:bg-rose-100 disabled:opacity-60"
             >
               <Trash2 size={13} />
               <span>Hapus Cuti</span>
@@ -96,7 +107,7 @@ export default function LeaveFormModal({
               type="button"
               onClick={onClose}
               disabled={saving}
-              className="rounded-lg border border-zinc-200 px-4 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-50"
+              className="rounded-lg border border-zinc-200 px-4 py-2 text-xs font-medium text-zinc-600 hover:bg-zinc-50 disabled:opacity-60"
             >
               Batal
             </button>

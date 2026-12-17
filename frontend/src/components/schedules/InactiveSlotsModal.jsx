@@ -1,4 +1,4 @@
-import { useState, useRef, useMemo } from 'react';
+import { useState, useRef, useMemo, useEffect } from 'react';
 import Modal from '../ui/Modal';
 import { getTodayDateString } from '../../utils/scheduleDate';
 
@@ -10,9 +10,8 @@ export default function InactiveSlotsModal({
   onClose,
   onSubmit,
 }) {
-  const [targetDate, setTargetDate] = useState(
-    () => selectedDate || getTodayDateString()
-  );
+  const initialDate = selectedDate || getTodayDateString();
+  const [targetDate, setTargetDate] = useState(initialDate);
 
   const scheduleInfo = useMemo(() => {
     if (!doctor) {
@@ -23,9 +22,11 @@ export default function InactiveSlotsModal({
         isOnLeave: false,
       };
     }
+
     if (typeof getScheduleForDate === 'function') {
       return getScheduleForDate(doctor.id, targetDate);
     }
+
     return {
       dayName: '',
       daySlots: doctor.daySlots || [],
@@ -39,6 +40,20 @@ export default function InactiveSlotsModal({
   );
 
   const firstCheckboxRef = useRef(null);
+
+  useEffect(() => {
+    if (!doctor) return;
+    const nextDate = selectedDate || getTodayDateString();
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setTargetDate(nextDate);
+
+    if (typeof getScheduleForDate === 'function') {
+      const nextInfo = getScheduleForDate(doctor.id, nextDate);
+      setSelectedSlots(nextInfo.inactiveSlots || []);
+    } else {
+      setSelectedSlots(doctor.inactiveSlots || []);
+    }
+  }, [doctor, selectedDate, getScheduleForDate]);
 
   if (!doctor) return null;
 
@@ -72,7 +87,7 @@ export default function InactiveSlotsModal({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (saving) return;
+    if (saving || daySlots.length === 0) return;
     await onSubmit(doctor.id, selectedSlots, targetDate);
   };
 
@@ -106,7 +121,8 @@ export default function InactiveSlotsModal({
         {/* Peringatan Jika Sedang Cuti */}
         {isOnLeave && (
           <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-            Dokter tercatat sedang dalam masa <span className="font-semibold">Cuti</span> pada tanggal{' '}
+            Dokter tercatat sedang dalam masa{' '}
+            <span className="font-semibold">Cuti</span> pada tanggal{' '}
             <span className="font-semibold">{targetDate}</span>.
           </div>
         )}
@@ -115,10 +131,11 @@ export default function InactiveSlotsModal({
         <div>
           <div className="mb-2 flex items-center justify-between gap-2">
             <span className="text-xs text-zinc-500">
-              Centang jadwal praktek yang <span className="font-semibold text-zinc-800">tidak aktif</span>:
+              Centang jadwal praktek yang{' '}
+              <span className="font-semibold text-zinc-800">tidak aktif</span>:
             </span>
 
-            {daySlots.length > 0 && (
+            {daySlots.length > 0 && !isOnLeave && (
               <div className="flex items-center gap-2 text-[11px]">
                 <button
                   type="button"
@@ -146,10 +163,12 @@ export default function InactiveSlotsModal({
                 return (
                   <label
                     key={slot}
-                    className={`flex cursor-pointer items-center justify-between rounded-lg border px-3 py-2 text-xs transition ${
-                      isChecked
-                        ? 'border-rose-200 bg-rose-50/50 text-rose-950'
-                        : 'border-zinc-200 text-zinc-800 hover:bg-orange-50/40'
+                    className={`flex items-center justify-between rounded-lg border px-3 py-2 text-xs transition ${
+                      isOnLeave
+                        ? 'cursor-not-allowed border-zinc-200 bg-zinc-50 text-zinc-500'
+                        : isChecked
+                          ? 'cursor-pointer border-rose-200 bg-rose-50/50 text-rose-950'
+                          : 'cursor-pointer border-zinc-200 text-zinc-800 hover:bg-orange-50/40'
                     }`}
                   >
                     <div className="flex items-center gap-2">
@@ -164,17 +183,26 @@ export default function InactiveSlotsModal({
                     <div className="flex items-center gap-2.5">
                       <span
                         className={`text-[11px] font-medium ${
-                          isChecked ? 'text-rose-700' : 'text-emerald-700'
+                          isOnLeave
+                            ? 'text-amber-700'
+                            : isChecked
+                              ? 'text-rose-700'
+                              : 'text-emerald-700'
                         }`}
                       >
-                        {isChecked ? 'Tidak Praktek' : 'Aktif'}
+                        {isOnLeave
+                          ? 'Cuti'
+                          : isChecked
+                            ? 'Tidak Praktek'
+                            : 'Aktif'}
                       </span>
                       <input
                         ref={index === 0 ? firstCheckboxRef : null}
                         type="checkbox"
                         checked={isChecked}
+                        disabled={isOnLeave}
                         onChange={() => toggleSlot(slot)}
-                        className="h-4 w-4 rounded border-zinc-300 text-orange-900 focus:ring-orange-500"
+                        className="h-4 w-4 rounded border-zinc-300 text-orange-900 focus:ring-orange-500 disabled:opacity-50"
                       />
                     </div>
                   </label>
@@ -184,7 +212,10 @@ export default function InactiveSlotsModal({
           ) : (
             <div className="rounded-lg border border-dashed border-zinc-200 px-3 py-4 text-center text-xs text-zinc-500">
               Tidak ada jadwal praktek reguler pada hari{' '}
-              <span className="font-semibold text-zinc-700">{dayName || 'tersebut'}</span>.
+              <span className="font-semibold text-zinc-700">
+                {dayName || 'tersebut'}
+              </span>
+              .
             </div>
           )}
         </div>
@@ -201,7 +232,7 @@ export default function InactiveSlotsModal({
           </button>
           <button
             type="submit"
-            disabled={saving || daySlots.length === 0}
+            disabled={saving || daySlots.length === 0 || isOnLeave}
             className="rounded-lg bg-orange-900 px-4 py-2 text-xs font-medium text-white hover:bg-orange-800 disabled:opacity-60"
           >
             {saving ? 'Menyimpan...' : 'Simpan Status'}

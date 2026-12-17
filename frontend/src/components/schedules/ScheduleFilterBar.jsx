@@ -17,13 +17,13 @@ const WEEKLY_GROUP_TABS = [
 ];
 
 export default function ScheduleFilterBar({
-  viewMode,
-  searchQuery,
-  onSearchChange,
-  statusFilter,
-  onStatusFilterChange,
-  groupFilter,
-  onGroupFilterChange,
+  viewMode = 'today',
+  searchQuery = '',
+  onSearchChange = () => {},
+  statusFilter = 'Semua',
+  onStatusFilterChange = () => {},
+  groupFilter = 'Semua',
+  onGroupFilterChange = () => {},
 }) {
   if (viewMode === 'weekly') {
     return (
