@@ -11,7 +11,7 @@ import DoctorsSchedule from './pages/DoctorsSchedules';
 import DiagnoseCode from './pages/DiagnoseCodes';
 import PriceRoom from './pages/PriceListRoom';
 import PersonalNotes from './pages/PersonalNotes';
-import Settings from './pages/Settings';
+// import Settings from './pages/Settings';
 
 function ProtectedLayout() {
   const { session, loading } = useAuth();
@@ -68,7 +68,7 @@ export default function App() {
             <Route path="/diagnose-codes" element={<DiagnoseCode />} />
             <Route path="/price-room" element={<PriceRoom />} />
             <Route path="/personal-notes" element={<PersonalNotes />} />
-            <Route path="/settings" element={<Settings />} />
+            {/* <Route path="/settings" element={<Settings />} /> */}
           </Route>
 
           {/* Fallback jika URL tidak ditemukan */}

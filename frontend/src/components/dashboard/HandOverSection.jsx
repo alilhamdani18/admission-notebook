@@ -32,7 +32,7 @@ export default function HandoverSection({
 
       {loading ? (
         <div className="px-5 py-8 text-center text-sm text-zinc-500">
-          Memuat operan dari Supabase...
+          Memuat operan dari database...
         </div>
       ) : errorMsg ? (
         <div className="px-5 py-6 text-center text-sm text-rose-700">
@@ -46,7 +46,7 @@ export default function HandoverSection({
               className="flex flex-col justify-between gap-3 px-5 py-4 sm:flex-row sm:items-start"
             >
               <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 mb-1">
                   <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-[11px] font-medium text-zinc-700">
                     {item.category || 'Umum'}
                   </span>
@@ -62,11 +62,11 @@ export default function HandoverSection({
                     {item.updatedAt || '-'}
                   </span>
                 </div>
-                <p className="text-sm font-semibold text-zinc-900">
+                <p className="text-md font-semibold text-zinc-900">
                   {item.title}
                 </p>
                 {item.content && (
-                  <p className="text-xs leading-relaxed whitespace-pre-line text-zinc-600">
+                  <p className="text-sm leading-relaxed whitespace-pre-line text-zinc-600">
                     {item.content}
                   </p>
                 )}

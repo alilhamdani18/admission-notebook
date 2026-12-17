@@ -18,6 +18,7 @@ export default function NoteCard({
       }`}
     >
       <div>
+        {/* Header badge & tombol aksi (tidak ikut terpotong scroll) */}
         <div className="flex items-start justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="rounded-md bg-orange-50 px-2 py-0.5 text-[11px] font-semibold text-orange-900">
@@ -69,17 +70,21 @@ export default function NoteCard({
           </div>
         </div>
 
-        <h2 className="mt-2.5 text-sm font-semibold text-zinc-900">
-          {note.title}
-        </h2>
+              {/* Area judul + isi catatan  */}
+        <div className="mt-2.5 max-h-54 overflow-y-auto overscroll-contain pr-1">
+          <h2 className="text-md font-semibold text-zinc-900">
+            {note.title}
+          </h2>
 
-        {note.content && (
-          <p className="mt-1.5 text-xs leading-relaxed whitespace-pre-line text-zinc-600">
-            {note.content}
-          </p>
-        )}
+          {note.content && (
+            <p className="mt-1.5 text-sm leading-relaxed whitespace-pre-line text-zinc-600">
+              {note.content}
+            </p>
+          )}
+        </div>
       </div>
 
+      {/* Footer tetap di bawah */}
       <div className="mt-4 flex items-center justify-between border-t border-zinc-100 pt-2.5 text-[11px] text-zinc-400">
         <span>{note.updatedAt || '-'}</span>
 

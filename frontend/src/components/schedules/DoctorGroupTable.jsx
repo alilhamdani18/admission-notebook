@@ -52,6 +52,15 @@ export default function DoctorGroupTable({
                       ? 'bg-amber-50 text-amber-800 border-amber-200'
                       : 'bg-zinc-100 text-zinc-600 border-zinc-200';
 
+              const otherInactiveDates = Object.entries(
+                doc.inactiveSlotsByDate || {}
+              ).filter(
+                ([dateKey, slots]) =>
+                  dateKey !== selectedDate &&
+                  Array.isArray(slots) &&
+                  slots.length > 0
+              );
+
               return (
                 <tr
                   key={doc.id}
@@ -73,7 +82,7 @@ export default function DoctorGroupTable({
                   <td className="px-4 py-3.5">
                     {doc.daySlots.length > 0 ? (
                       <div className="space-y-1">
-                        {doc.daySlots.map((slot) => {
+                        {doc.daySlots.map((slot, slotIdx) => {
                           const slotInactive =
                             doc.isOnLeave || doc.inactiveSlots.includes(slot);
 
@@ -95,6 +104,11 @@ export default function DoctorGroupTable({
                                 }
                               />
                               <span>{slot}</span>
+                              {doc.daySlots.length > 1 && (
+                                <span className="rounded bg-white/80 px-1 py-0.2 text-[10px] font-normal text-zinc-500 no-underline">
+                                  Sesi {slotIdx + 1}
+                                </span>
+                              )}
                               {!doc.isOnLeave &&
                                 doc.inactiveSlots.includes(slot) && (
                                   <span className="text-[10px] font-semibold text-rose-700 no-underline">
@@ -125,28 +139,24 @@ export default function DoctorGroupTable({
                         {doc.status}
                       </span>
 
-                      {!doc.isOnLeave && doc.hasRegularSchedule && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => onOpenInactiveModal(doc)}
-                            className="rounded-md border border-zinc-200 px-2 py-0.5 text-[11px] text-zinc-700 hover:bg-zinc-100"
-                          >
-                            {doc.inactiveSlots.length > 0
-                              ? 'Atur Tidak Praktek'
-                              : 'Set Tidak Praktek'}
-                          </button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenInactiveModal(doc)}
+                        className="rounded-md border border-zinc-200 px-2 py-0.5 text-[11px] text-zinc-700 hover:bg-zinc-100"
+                      >
+                        {doc.inactiveSlots.length > 0
+                          ? 'Atur Tidak Praktek'
+                          : 'Set Tidak Praktek'}
+                      </button>
 
-                          {doc.inactiveSlots.length > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => onClearInactiveDate(doc.id)}
-                              className="rounded-md border border-emerald-200 bg-emerald-50/70 px-2 py-0.5 text-[11px] font-medium text-emerald-800 hover:bg-emerald-100"
-                            >
-                              Aktifkan Semua
-                            </button>
-                          )}
-                        </>
+                      {!doc.isOnLeave && doc.inactiveSlots.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => onClearInactiveDate(doc.id)}
+                          className="rounded-md border border-emerald-200 bg-emerald-50/70 px-2 py-0.5 text-[11px] font-medium text-emerald-800 hover:bg-emerald-100"
+                        >
+                          Aktifkan Semua
+                        </button>
                       )}
 
                       <button
@@ -169,6 +179,18 @@ export default function DoctorGroupTable({
                       <p className="mt-1.5 text-xs text-rose-700">
                         Tidak praktek ({selectedDate}):{' '}
                         {doc.inactiveSlots.join(', ')}
+                      </p>
+                    )}
+
+                    {otherInactiveDates.length > 0 && (
+                      <p className="mt-1 text-[11px] text-zinc-500">
+                        Tanggal lain:{' '}
+                        {otherInactiveDates
+                          .map(
+                            ([dateKey, slots]) =>
+                              `${dateKey} (${slots.join(', ')})`
+                          )
+                          .join(' • ')}
                       </p>
                     )}
                   </td>

@@ -3,7 +3,7 @@ import {
   FileCodeCorner,
   ClipboardPenLine,
   CalendarCheck2,
-  Settings,
+  // Settings,
   Hospital
 } from 'lucide-react';
 
@@ -13,6 +13,6 @@ export const menuItems = [
   { name: 'Kode Diagnosa', path: '/diagnose-codes', icon: FileCodeCorner },
   { name: 'Harga Kamar', path: '/price-room', icon: Hospital },
   { name: 'Personal Notes', path: '/personal-notes', icon: ClipboardPenLine },
-  { name: 'Pengaturan', path: '/settings', icon: Settings },
+  // { name: 'Pengaturan', path: '/settings', icon: Settings },
 ];
 
